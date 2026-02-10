@@ -1,0 +1,105 @@
+import pygame
+import random
+import sys
+
+# --- Setup ---
+pygame.init()
+WIDTH, HEIGHT = 800, 450
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+clock = pygame.time.Clock()
+font = pygame.font.SysFont("Arial", 24)
+
+# --- Colors ---
+BG_COLOR = (10, 10, 20)
+PLAYER_COLOR = (0, 255, 255)
+WALL_COLOR = (255, 0, 100)
+
+class GameState:
+    def __init__(self):
+        self.level = 1
+        self.speed = 5
+        self.gap_size = 180
+        self.reset_level()
+
+    def reset_level(self):
+        """Generates a new set of obstacles for the current level"""
+        self.player_rect = pygame.Rect(100, 225, 25, 20)
+        self.velocity = 0
+        self.distance_traveled = 0
+        self.level_length = 3000  # Distance to finish the level
+        
+        # Create a list of obstacle pairs (Top and Bottom)
+        self.obstacles = []
+        for i in range(10): # Pre-generate some obstacles
+            self.add_obstacle(600 + (i * 300))
+
+    def add_obstacle(self, x_pos):
+        top_h = random.randint(50, HEIGHT - self.gap_size - 50)
+        top_rect = pygame.Rect(x_pos, 0, 40, top_h)
+        bot_rect = pygame.Rect(x_pos, top_h + self.gap_size, 40, HEIGHT)
+        self.obstacles.append((top_rect, bot_rect))
+
+    def next_level(self):
+        self.level += 1
+        self.speed += 1         # Everything moves faster
+        self.gap_size -= 10     # Gaps get tighter
+        self.gap_size = max(100, self.gap_size) # Don't make it impossible
+        self.reset_level()
+
+game = GameState()
+
+# --- Main Loop ---
+while True:
+    screen.fill(BG_COLOR)
+    
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            pygame.quit()
+            sys.exit()
+
+    # 1. Physics & Movement
+    keys = pygame.key.get_pressed()
+    if keys[pygame.K_SPACE] or keys[pygame.K_UP]:
+        game.velocity -= 0.6 # Thrust
+    else:
+        game.velocity += 0.3 # Gravity
+    
+    game.player_rect.y += game.velocity
+    game.distance_traveled += game.speed
+
+    # 2. Obstacle Logic
+    for top, bot in game.obstacles[:]:
+        top.x -= game.speed
+        bot.x -= game.speed
+
+        # Collision Check
+        if game.player_rect.colliderect(top) or game.player_rect.colliderect(bot):
+            game.reset_level() # Died? Restart level 1 stats or just reset pos
+
+        # Recycled Obstacles
+        if top.right < 0:
+            game.obstacles.remove((top, bot))
+            # Find the x-position of the last obstacle and place new one after it
+            last_x = game.obstacles[-1][0].x
+            game.add_obstacle(last_x + 300)
+
+    # 3. Level Completion Check
+    if game.distance_traveled >= game.level_length:
+        game.next_level()
+
+    # 4. Drawing
+    pygame.draw.rect(screen, PLAYER_COLOR, game.player_rect) # Player
+    for top, bot in game.obstacles:
+        pygame.draw.rect(screen, WALL_COLOR, top)
+        pygame.draw.rect(screen, WALL_COLOR, bot)
+
+    # UI
+    lvl_txt = font.render(f"Level: {game.level}  Speed: {game.speed}", True, (255, 255, 255))
+    screen.blit(lvl_txt, (20, 20))
+
+    # Death by floor/ceiling
+    if game.player_rect.top < 0 or game.player_rect.bottom > HEIGHT:
+        game.reset_level()
+
+    pygame.display.flip()
+    clock.tick(60)
